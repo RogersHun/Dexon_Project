@@ -1,0 +1,44 @@
+# requirements.txt
+# dexon 프로젝트 의존성 패키지
+
+# 환경 설정
+python-dotenv
+
+# ML / 데이터 처리
+numpy
+pandas
+scikit-learn
+xgboost
+optuna          # 하이퍼파라미터 튜닝 (선택)
+
+# XAI
+shap
+lime
+
+# 임베딩 / 리랭킹
+torch
+transformers
+FlagEmbedding   # BGE-M3 임베딩 + Cross-encoder 리랭커
+
+# RAG / LlamaIndex
+llama-index-core
+
+# 검색 (BM25 + 한국어 형태소)
+rank_bm25
+kiwipiepy
+
+# PDF 처리
+pypdfium2
+Pillow
+
+# LLM API
+openai>=1.0.0
+
+# LangChain / LangGraph (Multi-Agent)
+langchain-core
+langchain-openai
+langgraph
+
+# FastAPI 대시보드
+fastapi
+uvicorn[standard]

@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise SSD 예지보전 & AI Copilot Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Pretendard", sans-serif; }
+        body { display: flex; height: 100vh; background-color: #0b0f19; color: #f1f5f9; overflow: hidden; }
+
+        /* 1. 좌측 사이드바 */
+        .sidebar { width: 90px; background-color: #111827; display: flex; flex-direction: column; align-items: center; padding: 20px 0; border-right: 1px solid #1f2937; z-index: 10; }
+        .sidebar .logo { font-weight: 800; color: #38bdf8; margin-bottom: 30px; font-size: 1.1rem; text-align: center; line-height: 1.2; letter-spacing: -0.5px; }
+        .sidebar-menu { list-style: none; width: 100%; display: flex; flex-direction: column; gap: 6px; }
+        .sidebar-menu li { width: 100%; text-align: center; padding: 14px 0; color: #94a3b8; cursor: pointer; transition: all 0.2s ease; font-size: 0.82rem; font-weight: 500; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+        .sidebar-menu li .icon { font-size: 1.3rem; }
+        .sidebar-menu li.active, .sidebar-menu li:hover { color: #38bdf8; background-color: #1e293b; border-left: 4px solid #38bdf8; }
+
+        /* 2. 중앙 메인 컨텐츠 영역 */
+        .main-content { flex: 1; padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1f2937; padding-bottom: 16px; }
+        .header h2 { font-size: 1.35rem; font-weight: 700; color: #f8fafc; }
+        .status-badge { background-color: #065f46; color: #34d399; padding: 6px 14px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+        .status-badge.streaming { background-color: #065f46; color: #34d399; }
+        .status-badge.danger { background-color: #881337; color: #fb7185; }
+
+        /* 탭 뷰 */
+        .tab-view { display: none; flex-direction: column; gap: 20px; flex: 1; }
+        .tab-view.active { display: flex; }
+
+        /* KPI 카드 */
+        .kpi-container { display: flex; gap: 16px; }
+        .kpi-card { flex: 1; background-color: #111827; padding: 18px; border-radius: 12px; border: 1px solid #1f2937; }
+        .kpi-title { font-size: 0.8rem; color: #94a3b8; font-weight: 500; }
+        .kpi-value { font-size: 1.6rem; font-weight: 800; margin-top: 6px; color: #f8fafc; }
+        .kpi-value.danger { color: #f43f5e; }
+        .kpi-value.safe { color: #10b981; }
+
+        /* 차트 그리드 */
+        .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; flex: 1; min-height: 280px; }
+        .chart-card { background-color: #111827; padding: 18px; border-radius: 12px; border: 1px solid #1f2937; display: flex; flex-direction: column; }
+        .chart-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .chart-title { font-size: 0.88rem; font-weight: 600; color: #cbd5e1; }
+        .chart-body { flex: 1; position: relative; min-height: 220px; }
+
+        /* 로그 박스 */
+        .logs-container { background-color: #111827; padding: 14px 18px; border-radius: 10px; border: 1px solid #1f2937; height: 130px; overflow-y: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.8rem; color: #94a3b8; line-height: 1.6; }
+        .log-entry.danger { color: #fb7185; font-weight: 600; }
+        .log-entry.safe { color: #34d399; }
+
+        /* 3. 우측 Copilot 대화형 챗봇 영역 */
+        .copilot-panel { width: 420px; background-color: #111827; border-left: 1px solid #1f2937; display: flex; flex-direction: column; }
+        .copilot-header { padding: 18px; border-bottom: 1px solid #1f2937; font-weight: 700; color: #38bdf8; display: flex; justify-content: space-between; align-items: center; font-size: 0.95rem; }
+        .copilot-header .model-tag { font-size: 0.72rem; background-color: #1e293b; color: #94a3b8; padding: 3px 8px; border-radius: 6px; border: 1px solid #334155; }
+        
+        .chat-messages { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+        .message { max-width: 90%; padding: 12px 16px; border-radius: 12px; font-size: 0.86rem; line-height: 1.5; word-break: break-word; }
+        .message.bot { background-color: #1e293b; color: #f1f5f9; align-self: flex-start; border-bottom-left-radius: 2px; border: 1px solid #334155; }
+        .message.user { background-color: #0284c7; color: #ffffff; align-self: flex-end; border-bottom-right-radius: 2px; }
+        .message.loading { background-color: #1e293b; color: #94a3b8; font-style: italic; align-self: flex-start; }
+        .message .trace-tag { display: block; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #475569; font-size: 0.72rem; color: #38bdf8; font-family: monospace; }
+        .message code { background: #0f172a; padding: 2px 4px; border-radius: 4px; color: #38bdf8; font-family: monospace; }
+
+        .chat-input-area { padding: 16px; border-top: 1px solid #1f2937; display: flex; gap: 8px; }
+        .chat-input-area input { flex: 1; background-color: #0b0f19; border: 1px solid #334155; padding: 11px 14px; border-radius: 8px; color: #f8fafc; font-size: 0.88rem; outline: none; transition: border-color 0.2s; }
+        .chat-input-area input:focus { border-color: #38bdf8; }
+        .chat-input-area button { background-color: #0284c7; color: white; border: none; padding: 0 18px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.88rem; transition: background-color 0.2s; }
+        .chat-input-area button:hover { background-color: #0369a1; }
+
+        /* 드라이브 검색 테이블 뷰 */
+        .card-box { background-color: #111827; padding: 20px; border-radius: 12px; border: 1px solid #1f2937; }
+        .search-bar { display: flex; gap: 10px; margin-bottom: 20px; }
+        .search-bar input { flex: 1; background: #0b0f19; border: 1px solid #334155; padding: 10px 14px; border-radius: 8px; color: white; font-size: 0.9rem; }
+        .search-bar button { background: #38bdf8; color: #0f172a; border: none; padding: 0 18px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+        
+        .data-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.85rem; }
+        .data-table th { background: #1e293b; padding: 12px; color: #94a3b8; border-bottom: 1px solid #334155; }
+        .data-table td { padding: 12px; border-bottom: 1px solid #1f2937; color: #e2e8f0; }
+        .data-table tr:hover td { background: #1e293b; }
+        
+        .tag-danger { background: #881337; color: #fb7185; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 0.75rem; }
+        .tag-safe { background: #065f46; color: #34d399; padding: 4px 8px; border-radius: 6px; font-weight: 700; font-size: 0.75rem; }
+    </style>
+</head>
+<body>
+
+    <!-- 1. 사이드바 -->
+    <div class="sidebar">
+        <div class="logo">DEXON<br><span style="font-size:0.75rem; color:#94a3b8;">SSD AI</span></div>
+        <ul class="sidebar-menu">
+            <li class="active" onclick="switchTab('dashboard', this)">
+                <span class="icon">📊</span>
+                <span>대시보드</span>
+            </li>
+            <li onclick="switchTab('drives', this)">
+                <span class="icon">💾</span>
+                <span>드라이브</span>
+            </li>
+            <li onclick="switchTab('settings', this)">
+                <span class="icon">⚙️</span>
+                <span>설정값</span>
+            </li>
+        </ul>
+    </div>
+
+    <!-- 2. 중앙 메인 뷰 -->
+    <div class="main-content">
+        <div class="header">
+            <h2 id="viewTitle">실시간 SSD 불량 모니터링 대시보드</h2>
+            <div class="status-badge streaming" id="connStatus">● 실시간 스트리밍 활성</div>
+        </div>
+
+        <!-- [TAB 1: 실시간 대시보드] -->
+        <div id="tab-dashboard" class="tab-view active">
+            <div class="kpi-container">
+                <div class="kpi-card">
+                    <div class="kpi-title">모니터링 대상 SSD</div>
+                    <div class="kpi-value" id="kpiDrives">1,240 개</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">실시간 종합 고장 확률</div>
+                    <div class="kpi-value safe" id="failureProb">1.2 %</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">위험 상태 SSD</div>
+                    <div class="kpi-value safe" id="riskCount">0 대</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">최대 기여 SMART 지표</div>
+                    <div class="kpi-value" id="topFeatVal" style="font-size:1.1rem; line-height:2.2rem; color:#38bdf8;">smart_197_raw</div>
+                </div>
+            </div>
+
+            <!-- 차트 2분할 (시계열 추이 + XAI 피처 기여도) -->
+            <div class="chart-grid">
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <div class="chart-title">📈 SMART 시계열 추이 (실시간)</div>
+                        <select id="featureGroupSelect" onchange="changeFeatureGroup()" style="background:#1e293b; color:#38bdf8; border:1px solid #334155; padding:5px 10px; border-radius:6px; font-size:0.78rem; outline:none; cursor:pointer;">
+                            <option value="critical">핵심 고장 지표 (5, 197, 187)</option>
+                            <option value="temp_wear">온도 & 사용시간 (9, 194, 12)</option>
+                            <option value="io_lba">읽기/쓰기량 수명 (241, 242)</option>
+                            <option value="diffs">7일 롤링 변화량 (5·197·187 diff7d)</option>
+                        </select>
+                    </div>
+                    <div class="chart-body">
+                        <canvas id="realtimeChart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-card">
+                    <div class="chart-header">
+                        <div class="chart-title">🎯 SSD 별 고장 원인요인 (XAI SHAP Feature Importance)</div>
+                    </div>
+                    <div class="chart-body">
+                        <canvas id="shapChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="logs-container" id="logBox">
+                [SYSTEM] FastAPI 텔레메트리 스트리밍 수신 중...<br>
+            </div>
+        </div>
+
+        <!-- [TAB 2: 개별 드라이브 진단] -->
+        <div id="tab-drives" class="tab-view">
+            <div class="card-box">
+                <h3 style="margin-bottom: 12px; font-size:1rem;">🔍 특정 SSD 시리얼 XAI 정밀 진단</h3>
+                <div class="search-bar">
+                    <input type="text" id="driveSearchInput" placeholder="SSD 시리얼 번호 입력 (예: CRITICAL_SSD_999, ST4000_01)" value="CRITICAL_SSD_999">
+                    <button onclick="diagnoseDrive()">XAI 정밀 진단</button>
+                </div>
+                <div id="driveResultBox" style="display:none; background:#0f172a; padding:16px; border-radius:8px; border:1px solid #334155;">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:12px;">
+                        <span style="font-size:1rem; font-weight:700;" id="resSerial">SSD-999</span>
+                        <span id="resBadge" class="tag-danger">고장 위험 (92.4%)</span>
+                    </div>
+                    <p style="font-size:0.85rem; color:#94a3b8; margin-bottom:10px;">
+                        이 드라이브는 1~2월 학습된 XGBoost 모델 기준으로 향후 7일 내 고장 위험이 높게 판정되었습니다.
+                    </p>
+                    <div id="resXaiList" style="font-family:monospace; font-size:0.82rem; color:#cbd5e1; line-height:1.7;"></div>
+                </div>
+            </div>
+
+            <div class="card-box">
+                <h3 style="margin-bottom: 12px; font-size:1rem;">📋 모니터링 중인 주요 SSD 상태 목록</h3>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>시리얼 번호</th>
+                            <th>모델명</th>
+                            <th>고장 확률</th>
+                            <th>상태</th>
+                            <th>주요 원인 지표</th>
+                            <th>진단</th>
+                        </tr>
+                    </thead>
+                    <tbody id="driveTableBody">
+                        <tr>
+                            <td><code>CRITICAL_SSD_999</code></td>
+                            <td>Seagate Nytro 5060</td>
+                            <td><b style="color:#f43f5e;">94.2%</b></td>
+                            <td><span class="tag-danger">위험</span></td>
+                            <td>smart_5_raw (+800), smart_197_raw (+100)</td>
+                            <td><button onclick="askCopilot('CRITICAL_SSD_999 드라이브 고장 원인 및 제조사 매뉴얼 조치 가이드 알려줘')" style="background:#0284c7; color:white; border:none; padding:4px 8px; border-radius:4px; cursor:pointer;">Copilot 질의</button></td>
+                        </tr>
+                        <tr>
+                            <td><code>PM9A3_SAMS_002</code></td>
+                            <td>Samsung PM9A3 NVMe</td>
+                            <td><b style="color:#10b981;">0.4%</b></td>
+                            <td><span class="tag-safe">정상</span></td>
+                            <td>정상 범위 (오류 0건)</td>
+                            <td><button onclick="askCopilot('PM9A3_SAMS_002 상태 점검해줘')" style="background:#334155; color:white; border:none; padding:4px 8px; border-radius:4px; cursor:pointer;">Copilot 질의</button></td>
+                        </tr>
+                        <tr>
+                            <td><code>ST4000_SLOT_12</code></td>
+                            <td>Seagate Enterprise</td>
+                            <td><b style="color:#f43f5e;">88.7%</b></td>
+                            <td><span class="tag-danger">위험</span></td>
+                            <td>smart_187_raw (Uncorrectable Error)</td>
+                            <td><button onclick="askCopilot('ST4000_SLOT_12 드라이브 SMART 187번 오류 해결 매뉴얼 알려줘')" style="background:#0284c7; color:white; border:none; padding:4px 8px; border-radius:4px; cursor:pointer;">Copilot 질의</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- [TAB 3: 설정값 (ML 모델 성능 + 시스템 설정 통합)] -->
+        <div id="tab-settings" class="tab-view">
+            <div class="kpi-container">
+                <div class="kpi-card">
+                    <div class="kpi-title">학습 데이터셋 규모</div>
+                    <div class="kpi-value">19,947,003 행</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">5-Fold 교차 검증 AUC-PR</div>
+                    <div class="kpi-value safe">0.1284 ± 0.016</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">학습된 피처 개수</div>
+                    <div class="kpi-value">26 개 (13원시+13롤링)</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-title">RAG 인덱싱 매뉴얼</div>
+                    <div class="kpi-value safe">1,122 페이지</div>
+                </div>
+            </div>
+
+            <div class="card-box">
+                <h3 style="margin-bottom: 14px; font-size:1rem;">⚙️ 시스템 및 AI Agent 파이프라인 설정값</h3>
+                <table class="data-table">
+                    <tr><td><b>Multi-Agent LLM</b></td><td><code style="color:#38bdf8;">gpt-5.6-terra</code> (Reasoning / Minimal effort)</td></tr>
+                    <tr><td><b>PDF Vision OCR</b></td><td><code>gpt-5.6-terra</code> (Multimodal Vision)</td></tr>
+                    <tr><td><b>RAG Embedding Model</b></td><td><code>BAAI/bge-m3</code> (1024 Dense + Sparse Lexical)</td></tr>
+                    <tr><td><b>RAG Reranker</b></td><td><code>BAAI/bge-reranker-v2-m3</code> (Cross-Encoder)</td></tr>
+                    <tr><td><b>위험 판정 임계치</b></td><td>고장 확률 <code>≥ 50.0%</code> 시 위험 알림 및 Copilot 자동 브리핑</td></tr>
+                </table>
+            </div>
+
+            <div class="card-box">
+                <h3 style="margin-bottom: 12px; font-size:1rem;">🏆 26개 SMART 피처 엔지니어링 구성</h3>
+                <p style="font-size:0.85rem; color:#94a3b8; line-height:1.6;">
+                    1~2월 전체 Backblaze 텔레메트리 데이터를 바탕으로 7일 롤링 변화량(diff7d)을 생성하여 이상 징후를 사전 포착합니다.<br>
+                    • <b>핵심 지표:</b> <code>smart_5_raw</code>(Reallocated Sectors), <code>smart_187_raw</code>(Uncorrectable Errors), <code>smart_197_raw</code>(Pending Sectors), <code>smart_198_raw</code>(Offline Uncorrectable)<br>
+                    • <b>보조 지표:</b> <code>smart_9_raw</code>(사용시간), <code>smart_194_raw</code>(온도), <code>smart_241_raw</code>(총 쓰기량) 등
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 우측 Copilot 대화형 챗봇 영역 (실제 Multi-Agent 연동) -->
+    <div class="copilot-panel">
+        <div class="copilot-header">
+            <span>🤖 SSD 진단 Copilot</span>
+            <span class="model-tag">Multi-Agent RAG</span>
+        </div>
+        <div class="chat-messages" id="chatBox">
+            <div class="message bot">
+                안녕하세요! <b>1,122페이지 제조사 매뉴얼(Samsung, Seagate, NVMe 규격)</b>과 <b>26개 SMART XAI 지표</b>를 실시간 교차 검증하는 SSD 진단 Copilot입니다.<br><br>
+                위험 드라이브가 감지되면 원인 분석과 제조사 권장 조치 가이드를 물어보세요!
+            </div>
+        </div>
+        <div class="chat-input-area">
+            <input type="text" id="userInput" placeholder="질문을 입력하세요..." onkeypress="if(event.keyCode==13) sendMessage()">
+            <button onclick="sendMessage()">전송</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. 탭 전환 로직 ---
+        function switchTab(tabId, el) {
+            document.querySelectorAll('.sidebar-menu li').forEach(li => li.classList.remove('active'));
+            el.classList.add('active');
+            
+            document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
+            document.getElementById('tab-' + tabId).classList.add('active');
+
+            const titles = {
+                dashboard: '실시간 SSD 불량 모니터링 대시보드',
+                drives: '개별 SSD 시리얼 정밀 XAI 진단',
+                settings: 'SSD 예측 모델 성능 및 시스템 설정값'
+            };
+            document.getElementById('viewTitle').innerText = titles[tabId] || '';
+        }
+
+        // --- 2. Chart.js 차트 초기화 ---
+        const featureConfigs = {
+            critical: [
+                { label: 'SMART 5 (Reallocated)', color: '#f43f5e', base: 15, danger: 650 },
+                { label: 'SMART 197 (Pending)', color: '#f59e0b', base: 0, danger: 120 },
+                { label: 'SMART 187 (Uncorrectable)', color: '#a855f7', base: 0, danger: 45 }
+            ],
+            temp_wear: [
+                { label: 'SMART 194 (온도 °C)', color: '#ef4444', base: 36, danger: 58 },
+                { label: 'SMART 9 (사용시간 hrs/100)', color: '#38bdf8', base: 280, danger: 350 },
+                { label: 'SMART 12 (전원 Cycle)', color: '#10b981', base: 45, danger: 52 }
+            ],
+            io_lba: [
+                { label: 'SMART 241 (총 쓰기량 TB)', color: '#ec4899', base: 120, danger: 450 },
+                { label: 'SMART 242 (총 읽기량 TB)', color: '#6366f1', base: 180, danger: 520 }
+            ],
+            diffs: [
+                { label: 'SMART 5 (7일 변화량)', color: '#f43f5e', base: 0, danger: 500 },
+                { label: 'SMART 197 (7일 변화량)', color: '#f59e0b', base: 0, danger: 100 },
+                { label: 'SMART 187 (7일 변화량)', color: '#a855f7', base: 0, danger: 35 }
+            ]
+        };
+
+        let currentFeatureGroup = 'critical';
+
+        const ctxLine = document.getElementById('realtimeChart').getContext('2d');
+        const realtimeChart = new Chart(ctxLine, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: featureConfigs.critical.map(f => ({
+                    label: f.label,
+                    data: [],
+                    borderColor: f.color,
+                    borderWidth: 2,
+                    tension: 0.2,
+                    fill: false
+                }))
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+                    y: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } }
+                },
+                plugins: { legend: { labels: { color: '#cbd5e1', font: { size: 11 } } } }
+            }
+        });
+
+        function changeFeatureGroup() {
+            currentFeatureGroup = document.getElementById('featureGroupSelect').value;
+            const cfgs = featureConfigs[currentFeatureGroup];
+            realtimeChart.data.labels = [];
+            realtimeChart.data.datasets = cfgs.map(f => ({
+                label: f.label,
+                data: [],
+                borderColor: f.color,
+                borderWidth: 2,
+                tension: 0.2,
+                fill: false
+            }));
+            realtimeChart.update();
+        }
+
+        const ctxShap = document.getElementById('shapChart').getContext('2d');
+        const shapChart = new Chart(ctxShap, {
+            type: 'bar',
+            data: {
+                labels: ['smart_5_raw', 'smart_197_raw', 'smart_187_raw', 'smart_9_raw', 'smart_198_raw'],
+                datasets: [{
+                    label: 'SHAP Feature Contribution',
+                    data: [0.85, 0.62, 0.45, -0.21, 0.38],
+                    backgroundColor: ['#f43f5e', '#f59e0b', '#f43f5e', '#10b981', '#f59e0b'],
+                    borderRadius: 4
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: { ticks: { color: '#64748b' }, grid: { color: '#1e293b' } },
+                    y: { ticks: { color: '#cbd5e1', font: { size: 11 } }, grid: { display: false } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        // --- 3. 실시간 텔레메트리 스트리밍 시뮬레이션 ---
+        let simStep = 0;
+        let alertTriggered = false;
+
+        setInterval(() => {
+            simStep++;
+            const now = new Date().toLocaleTimeString();
+            
+            const isDanger = simStep >= 7;
+            const prob = isDanger ? (88.5 + Math.random()*8).toFixed(1) : (0.8 + Math.random()*1.5).toFixed(1);
+
+            // KPI 업데이트
+            const probEl = document.getElementById('failureProb');
+            probEl.innerText = prob + " %";
+            if (isDanger) {
+                probEl.className = "kpi-value danger";
+                document.getElementById('riskCount').innerText = "1 대 (CRITICAL_SSD_999)";
+                document.getElementById('riskCount').className = "kpi-value danger";
+                document.getElementById('connStatus').className = "status-badge danger";
+                document.getElementById('connStatus').innerText = "⚠️ 위험 SSD 감지됨";
+            }
+
+            // 라인 차트 데이터 추가
+            const cfgs = featureConfigs[currentFeatureGroup];
+            if (realtimeChart.data.labels.length > 12) {
+                realtimeChart.data.labels.shift();
+                realtimeChart.data.datasets.forEach(d => d.data.shift());
+            }
+            realtimeChart.data.labels.push(now);
+            
+            cfgs.forEach((cfg, idx) => {
+                const val = isDanger ? cfg.danger + Math.floor(Math.random()*15) : cfg.base + Math.floor(Math.random()*3);
+                if (realtimeChart.data.datasets[idx]) {
+                    realtimeChart.data.datasets[idx].data.push(val);
+                }
+            });
+            realtimeChart.update();
+
+            // SHAP 차트 업데이트
+            if (isDanger) {
+                shapChart.data.datasets[0].data = [1.45, 0.88, 0.65, -0.15, 0.42];
+                shapChart.update();
+            }
+
+            // 로그 업데이트
+            const logBox = document.getElementById('logBox');
+            const entryClass = isDanger ? 'log-entry danger' : 'log-entry safe';
+            logBox.innerHTML += `<div class="${entryClass}">[${now}] 텔레메트리: serial=CRITICAL_SSD_999, prob=${prob}%, 위험=${isDanger ? '⚠️ 경고' : '정상'}</div>`;
+            logBox.scrollTop = logBox.scrollHeight;
+
+            // 위험 감지 시 Copilot 자동 브리핑
+            if (isDanger && !alertTriggered) {
+                alertTriggered = true;
+                addBotMessage(`⚠️ <b>[고장 위험 자동 알림]</b><br>
+                드라이브 <code>CRITICAL_SSD_999</code>에서 심각한 이상 지표가 감지되었습니다!<br>
+                • <b>고장 예측 확률:</b> <span style="color:#f43f5e; font-weight:700;">${prob}%</span><br>
+                • <b>주요 급증 지표:</b> <code>smart_5_raw</code>(재할당 섹터 +650), <code>smart_197_raw</code>(대기 섹터 +120)<br><br>
+                조치 방법이 필요하시면 <i>"CRITICAL_SSD_999 드라이브 조치 가이드 알려줘"</i>라고 질문해주세요.`);
+            }
+        }, 3000);
+
+        // --- 4. 실제 Multi-Agent 백엔드 (/chat) 연동 ---
+        let currentThreadId = null;
+
+        async function sendMessage() {
+            const input = document.getElementById('userInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            addUserMessage(text);
+            input.value = '';
+
+            const loadingId = addLoadingMessage();
+
+            try {
+                const response = await fetch('/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: text,
+                        thread_id: currentThreadId
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('서버 응답 오류 (' + response.status + ')');
+                }
+
+                const data = await response.json();
+                currentThreadId = data.thread_id;
+                
+                removeLoadingMessage(loadingId);
+                
+                let answerHtml = data.answer.replace(/\n/g, '<br>');
+                let traceInfo = data.trace && data.trace.length ? `<span class="trace-tag">🤖 Agent Trace: ${data.trace.join(' → ')}</span>` : '';
+                
+                addBotMessage(answerHtml + traceInfo);
+            } catch (err) {
+                removeLoadingMessage(loadingId);
+                addBotMessage(`<span style="color:#fb7185;">⚠️ 에이전트 응답 오류: ${err.message}</span>`);
+            }
+        }
+
+        function askCopilot(question) {
+            document.getElementById('userInput').value = question;
+            sendMessage();
+        }
+
+        function addUserMessage(msg) {
+            const chatBox = document.getElementById('chatBox');
+            chatBox.innerHTML += `<div class="message user">${msg}</div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function addBotMessage(msg) {
+            const chatBox = document.getElementById('chatBox');
+            chatBox.innerHTML += `<div class="message bot">${msg}</div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function addLoadingMessage() {
+            const id = 'loading-' + Date.now();
+            const chatBox = document.getElementById('chatBox');
+            chatBox.innerHTML += `<div class="message loading" id="${id}">🔍 5개 서브에이전트가 1,122p 매뉴얼과 SMART 지표를 분석 중입니다...</div>`;
+            chatBox.scrollTop = chatBox.scrollHeight;
+            return id;
+        }
+
+        function removeLoadingMessage(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        }
+
+        // --- 5. 개별 드라이브 XAI 정밀 진단 API (/predict) 연동 ---
+        async function diagnoseDrive() {
+            const serial = document.getElementById('driveSearchInput').value.trim();
+            if (!serial) return;
+
+            const box = document.getElementById('driveResultBox');
+            box.style.display = 'block';
+            box.innerHTML = '<p style="color:#94a3b8;">XGBoost + SHAP/LIME 모델 계산 중...</p>';
+
+            try {
+                const res = await fetch('/predict', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        record: {
+                            serial_number: serial,
+                            smart_5_raw: serial.includes('CRITICAL') ? 750 : 10,
+                            smart_5_raw_diff7d: serial.includes('CRITICAL') ? 500 : 0,
+                            smart_197_raw: serial.includes('CRITICAL') ? 120 : 0,
+                            smart_187_raw: serial.includes('CRITICAL') ? 40 : 0
+                        }
+                    })
+                });
+                const data = await res.json();
+                
+                let shapHtml = '<b>[SHAP 지표 기여도 순위]</b><br>';
+                const shapEntries = Object.entries(data.shap_values || {}).sort((a,b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 5);
+                shapEntries.forEach(([feat, val]) => {
+                    const color = val > 0 ? '#f43f5e' : '#10b981';
+                    shapHtml += `• <code>${feat}</code> : <span style="color:${color}; font-weight:700;">${val > 0 ? '+' : ''}${val.toFixed(4)}</span><br>`;
+                });
+
+                box.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; margin-bottom:12px;">
+                        <span style="font-size:1rem; font-weight:700;">시리얼: ${data.serial_number}</span>
+                        <span class="${data.is_at_risk ? 'tag-danger' : 'tag-safe'}">${data.is_at_risk ? '위험 판정' : '정상'} (${(data.failure_prob*100).toFixed(2)}%)</span>
+                    </div>
+                    ${shapHtml}
+                    <div style="margin-top:12px;">
+                        <button onclick="askCopilot('${data.serial_number} 드라이브의 위험 원인과 매뉴얼 권장 조치 알려줘')" style="background:#0284c7; color:white; border:none; padding:6px 12px; border-radius:6px; font-weight:600; cursor:pointer;">
+                            🤖 Copilot에게 매뉴얼 조치 가이드 질의하기
+                        </button>
+                    </div>
+                `;
+            } catch (err) {
+                box.innerHTML = `<p style="color:#fb7185;">오류 발생: ${err.message}</p>`;
+            }
+        }
+    </script>
+</body>
+</html>

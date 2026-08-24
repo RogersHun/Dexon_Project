@@ -1,0 +1,17 @@
+# 100MB 초과 대용량 데이터 파일 (GitHub 100MB 단일 파일 제한 정책)
+data/data/*.csv
+data/*.zip
+*.zip
+
+# 보안 및 환경 변수
+.env
+.env.local
+
+# Python 캐시 및 OS 임시 파일
+__pycache__/
+*.py[cod]
+*$py.class
+.DS_Store
+.ipynb_checkpoints/
+.vscode/
+.idea/
