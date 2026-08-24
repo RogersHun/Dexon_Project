@@ -1,7 +1,3 @@
-# Enterprise SSD 예지보전 & Multi-Agent 자동진단 서비스 프로세스 총정리
-
----
-
 ## 📌 1. 프로젝트 개요
 * **프로젝트명**: SMART 시계열 분석 및 AI Multi-Agent를 활용한 Enterprise SSD 고장 예측 및 자동진단(예지보전) 서비스
 * **핵심 목표**:
