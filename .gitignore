@@ -3,6 +3,11 @@ data/data/*.csv
 data/*.zip
 *.zip
 
+# 개인 문서 및 발표자료 폴더 제외
+발표자료/
+프로젝트.md
+프로젝트_프로세스_정리.md
+
 # 보안 및 환경 변수
 .env
 .env.local
